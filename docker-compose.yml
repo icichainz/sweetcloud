@@ -1,0 +1,75 @@
+services:
+  api:
+    build:
+      context: ./backend
+    container_name: sweetcloud-api
+    restart: unless-stopped
+    environment:
+      SWEETCLOUD_API_ADDR: ":8080"
+      SWEETCLOUD_DB_DRIVER: "${SWEETCLOUD_DB_DRIVER:-sqlite}"
+      SWEETCLOUD_DB_DSN: "${SWEETCLOUD_DB_DSN:-/var/lib/sweetcloud/sweetcloud.db}"
+      SWEETCLOUD_APPS_DIR: "/var/lib/sweetcloud/apps"
+      SWEETCLOUD_APPS_NETWORK: "sweetcloud_apps"
+      SWEETCLOUD_COMPOSE_BINARY: "docker"
+    volumes:
+      - sweetcloud-data:/var/lib/sweetcloud
+      - sweetcloud-apps:/var/lib/sweetcloud/apps
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - control
+      - apps
+    ports:
+      - "${SWEETCLOUD_API_PORT:-8080}:8080"
+    labels:
+      caddy: "${SWEETCLOUD_API_DOMAIN:-api.sweetcloud.local}"
+      caddy.reverse_proxy: "{{upstreams 8080}}"
+
+  caddy:
+    image: lucaslorentz/caddy-docker-proxy:2.9
+    container_name: sweetcloud-caddy
+    restart: unless-stopped
+    environment:
+      CADDY_INGRESS_NETWORKS: sweetcloud_apps
+    ports:
+      - "${SWEETCLOUD_HTTP_PORT:-80}:80"
+      - "${SWEETCLOUD_HTTPS_PORT:-443}:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - control
+      - apps
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: sweetcloud-postgres
+    restart: unless-stopped
+    profiles:
+      - postgres
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-sweetcloud}"
+      POSTGRES_USER: "${POSTGRES_USER:-sweetcloud}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-sweetcloud}"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - control
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  control:
+    name: sweetcloud_control
+  apps:
+    name: sweetcloud_apps
+
+volumes:
+  sweetcloud-data:
+  sweetcloud-apps:
+  caddy-data:
+  caddy-config:
+  postgres-data:

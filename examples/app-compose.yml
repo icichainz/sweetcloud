@@ -1,0 +1,13 @@
+services:
+  demo-web:
+    image: nginx:alpine
+    restart: unless-stopped
+    labels:
+      caddy: demo.sweetcloud.local
+      caddy.reverse_proxy: "{{upstreams 80}}"
+    networks:
+      - sweetcloud_apps
+
+networks:
+  sweetcloud_apps:
+    external: true
